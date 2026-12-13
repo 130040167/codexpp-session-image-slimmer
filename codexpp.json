@@ -1,8 +1,8 @@
 {
   "id": "session-image-slimmer",
   "name": "会话图片一键瘦身",
-  "version": "0.4.2",
-  "description": "点击输入区按钮后，扫描当前会话的 rollout JSONL，按工具图/用户图独立配额压缩或替换历史图片，并清理字节偏移投影缓存。无后台轮询。",
+  "version": "0.4.3",
+  "description": "为 Codex 会话压缩或移除较早的历史图片，减少本地 rollout 文件体积与后续请求负担",
   "engines": {
     "codexpp": 1
   },
@@ -87,5 +87,11 @@
     "before": "launch/before.mjs",
     "timeout": 30
   },
+  "preview": "assets/preview.png",
+  "screenshots": [
+    "assets/preview.png",
+    "assets/deferred-confirmation.png",
+    "assets/slimming-result.png"
+  ],
   "repository": "littlewells/codexpp-session-image-slimmer"
 }

@@ -43,7 +43,6 @@
   codexPlus.extension({
     apply(ctx) {
       let container;
-      let closePanel;
       let tab = "task";
       let target;
       let current;
@@ -56,21 +55,37 @@
       let historyLoaded = false;
       let previewOptions;
       let autoRun = false;
+      let panelTheme = "system";
+      try { panelTheme = localStorage.getItem("sis-theme") || "system"; } catch {}
       let refreshVersion = 0;
       let stopStatusCheck;
+      let themeButton;
+      let themeHeader;
       const notified = new Set();
 
       ctx.effect(() => {
         const style = node("style");
         style.id = "codex-plus-ext-session-image-slimmer-style";
         style.textContent = `
+          [data-codex-plus-side-panel-toggles] button[data-codex-plus-ext="user:${extensionId}"]{display:none!important}
+          .sis-titlebar{position:fixed;z-index:41;-webkit-app-region:no-drag}
+          .sis-launch{display:flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;cursor:pointer;-webkit-app-region:no-drag}
+          .sis-launch:hover{background:var(--color-secondary-ghost-hover,#8882)}
+          .sis-launch:focus-visible{outline:2px solid #5298dc}
           .sis-panel{box-sizing:border-box;display:flex;flex-direction:column;min-width:0;height:100%;min-height:0;padding:12px 14px;color:var(--codex-plus-text,inherit);font:inherit}
           .sis-panel *{box-sizing:border-box;letter-spacing:0}
-          .sis-head,.sis-tabs,.sis-actions,.sis-row-head,.sis-pager{display:flex;align-items:center;gap:8px;min-width:0}
-          .sis-head,.sis-row-head,.sis-pager{justify-content:space-between}
-          .sis-head strong{font-size:14px}
-          .sis-tabs{margin-top:12px;padding-bottom:8px;border-bottom:1px solid var(--codex-plus-border,#8885)}
-          .sis-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-top:12px}
+          .sis-panel{font-size:13px;line-height:1.55;--line:var(--codex-plus-border,#8884);--accent:light-dark(#175eb4,#85bcff)}
+          .sis-panel[data-theme=light]{color:#202124;background:#fff;color-scheme:light;--line:#d9dce1;--accent:#175eb4;--codex-plus-border:#d9dce1;--codex-plus-bg-elevated:#f0f2f5}
+          .sis-panel[data-theme=dark]{color:#edeff3;background:#191a1d;color-scheme:dark;--line:#383b40;--accent:#85bcff;--codex-plus-border:#383b40;--codex-plus-bg-elevated:#252930}
+          .sis-theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin-left:8px;padding:0;border:1px solid var(--codex-plus-border,#8885);border-radius:6px;background:transparent;color:inherit;vertical-align:middle;cursor:pointer}
+          .sis-native-header[data-sis-theme=light]{background:#fff!important;color:#202124!important;border-bottom:1px solid #d9dce1}
+          .sis-native-header[data-sis-theme=dark]{background:#191a1d!important;color:#edeff3!important;border-bottom:1px solid #383b40}
+          .sis-theme-toggle:hover{background:var(--codex-plus-bg-elevated,#8882)}
+          .sis-session-label{font-size:11px;font-weight:600;opacity:.65}
+          .sis-tabs,.sis-actions,.sis-row-head,.sis-pager{display:flex;align-items:center;gap:8px;min-width:0}
+          .sis-row-head,.sis-pager{justify-content:space-between}
+          .sis-tabs{border-bottom:1px solid var(--line);gap:20px}
+          .sis-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:16px 3px 0;overflow-wrap:anywhere}
           .sis-body > *{margin:0 0 10px}
           .sis-control,.sis-job{appearance:none;color:inherit;font:inherit;cursor:pointer;border:1px solid var(--codex-plus-border,#8885);border-radius:6px;background:transparent;padding:6px 9px;min-height:28px}
           .sis-control:hover,.sis-job:hover,.sis-control[aria-pressed=true]{background:var(--codex-plus-bg-elevated,#8882)}
@@ -78,16 +93,41 @@
           .sis-control:disabled{opacity:.5;cursor:default}
           .sis-primary{background:#2a69a8;color:#fff;border-color:#2a69a8}
           .sis-primary:not(:disabled):hover{background:#245b91}
-          .sis-icon{padding:0;width:28px;flex:none;font-size:18px;line-height:1}
+          .sis-tabs .sis-control{border:0;border-bottom:2px solid transparent;border-radius:0;padding:5px 1px 10px;opacity:.7;font-weight:600}
+          .sis-tabs .sis-control[aria-pressed=true]{border-color:var(--accent);background:transparent;opacity:1;color:var(--accent)}
+          .sis-title{font-size:19px;line-height:1.4;font-weight:650;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+          .sis-state{display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-weight:600}
+          .sis-state:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+          .sis-state[data-status=done]{color:light-dark(#08734b,#64d9ae)}
+          .sis-state[data-status=failed],.sis-state[data-status=interrupted]{color:light-dark(#b83327,#ff9589)}
+          .sis-state[data-status=waiting],.sis-state[data-status=preview]{color:light-dark(#905800,#f5bd61)}
+          .sis-row-head{flex-wrap:wrap}
+          .sis-metric{font-size:21px;font-weight:650;line-height:1.4;font-variant-numeric:tabular-nums}
+          .sis-meter{height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+          .sis-meter span{display:block;height:100%;background:var(--accent)}
+          .sis-actions .sis-primary{flex:1;font-weight:600}
+          .sis-actions .sis-control{min-height:36px}
+          .sis-row-head .sis-control{font-size:12px;padding:3px 7px}
           .sis-clip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
           .sis-caption,.sis-muted{font-size:12px;opacity:.82;overflow-wrap:anywhere}
           .sis-summary{font-size:14px;font-weight:600;overflow-wrap:anywhere}
           .sis-actions{flex-wrap:wrap}
           .sis-status{padding:8px 0;overflow-wrap:anywhere}
-          .sis-status > *{margin:0 0 4px}
-          .sis-list{display:grid;gap:6px;max-height:174px;overflow:auto;align-content:start}
-          .sis-job{width:100%;text-align:left}
-          .sis-job[aria-pressed=true]{border-color:#5298dc}
+          .sis-status > *+*{margin-top:9px}
+          .sis-list{display:grid;grid-template-columns:minmax(0,1fr)}
+          .sis-item{min-width:0;border-bottom:1px solid var(--line)}
+          .sis-entry{display:flex;align-items:center;gap:8px;min-width:0}
+          .sis-job{display:grid;grid-template-columns:minmax(0,1fr) 14px;align-items:center;gap:5px 10px;flex:1;min-width:0;text-align:left;padding:12px 4px;border:0}
+          .sis-delete{display:inline-flex;align-items:center;justify-content:center;flex:0 0 28px;width:28px;height:28px;padding:0;border:0;border-radius:5px;background:transparent;color:inherit;opacity:.65;cursor:pointer}
+          .sis-delete:hover:not(:disabled){background:var(--codex-plus-bg-elevated,#8882);opacity:1}
+          .sis-delete:disabled{opacity:.3;cursor:default}
+          .sis-delete:focus-visible,.sis-theme-toggle:focus-visible{outline:2px solid #5298dc;outline-offset:1px}
+          .sis-job .sis-clip{font-weight:600;font-size:14px}
+          .sis-job .sis-row-head{grid-column:1;justify-content:flex-start;font-size:12px}
+          .sis-job:after{content:"";grid-column:2;grid-row:1/3;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);opacity:.7}
+          .sis-job[aria-expanded=true]:after{transform:rotate(225deg)}
+          .sis-detail{padding:0 4px 12px;min-width:0}
+          .sis-detail>.sis-summary,.sis-actions+.sis-summary{margin-top:20px}
           .sis-image{padding:7px 0;border-top:1px solid var(--codex-plus-border,#8885);overflow-wrap:anywhere}
           .sis-image > div + div{margin-top:3px}
           .sis-pager{margin-top:8px}
@@ -95,6 +135,11 @@
         `;
         document.head.append(style);
         return () => style.remove();
+      });
+      ctx.effect(() => () => {
+        themeButton?.remove();
+        themeHeader?.classList.remove("sis-native-header");
+        themeHeader?.removeAttribute("data-sis-theme");
       });
 
       const button = (label, action, extra = "") => {
@@ -156,17 +201,22 @@
         body.append(list);
       }
 
-      function drawJob(body, job) {
+      function stateLine(job) {
+        const row = node("span", null, "sis-row-head");
+        const deferred = job.status === "preview" && (job.result?.deferred || job.result?.canDefer);
+        const state = node("span", deferred ? "等待排队确认" : labels[job.status], "sis-state");
+        state.dataset.status = job.status;
+        row.append(state, node("span", time(job.startedAt), "sis-muted"));
+        return row;
+      }
+
+      function drawJob(body, job, historyDetail = false) {
         const status = node("div", null, "sis-status");
         status.setAttribute("role", job.status === "failed" ? "alert" : "status");
-        const deferredPreview = job.status === "preview" && (job.result?.deferred === true || job.result?.canDefer === true);
-        status.append(node("div", deferredPreview ? "等待排队确认" : labels[job.status], `sis-summary${job.status === "running" ? " sis-working" : ""}`));
+        if (!historyDetail) status.append(stateLine(job));
         if (job.status === "running") status.append(node("div", phases[job.phase], "sis-caption"));
-        if (job.message) status.append(node("div", job.message, "sis-caption"));
+        if (job.message && !(job.status === "done" && job.message.startsWith("已排队"))) status.append(node("div", job.message, "sis-caption"));
         if (job.historyWarning) status.append(node("div", job.historyWarning, "sis-caption"));
-        if (job.title) status.append(node("div", truncate(job.title), "sis-clip sis-muted"));
-        const when = time(job.startedAt);
-        if (when) status.append(node("div", when, "sis-caption"));
         const result = job.result;
         if (result) {
           if (result.deferred === true || result.canDefer === true) {
@@ -174,10 +224,18 @@
             body.append(status);
             return;
           }
-          const size = result.afterBytes == null
-            ? `会话大小 ${bytes(result.beforeBytes)}`
-            : `${bytes(result.beforeBytes)} → ${bytes(result.afterBytes)} · 节省 ${bytes(Math.max(0, result.beforeBytes - result.afterBytes))}`;
-          status.append(node("div", size, "sis-summary"));
+          if (result.afterBytes == null) {
+            status.append(node("div", `会话大小 ${bytes(result.beforeBytes)}`, "sis-summary"));
+          } else {
+            const saved = Math.max(0, result.beforeBytes - result.afterBytes);
+            const ratio = result.beforeBytes ? saved / result.beforeBytes : 0;
+            const meter = node("div", null, "sis-meter");
+            const fill = node("span");
+            fill.style.width = `${ratio * 100}%`;
+            meter.append(fill);
+            status.append(node("div", `节省 ${bytes(saved)}`, "sis-metric"), meter,
+              node("div", `${bytes(result.beforeBytes)} → ${bytes(result.afterBytes)} · 减少 ${Math.round(ratio * 100)}%`, "sis-muted"));
+          }
           const counts = job.status === "preview"
             ? `预计压缩 ${Number(result.imagesToCompress ?? 0)} 张 · 占位 ${(result.toolImagesToOmit ?? 0) + (result.userImagesToOmit ?? 0)} 张`
             : `压缩 ${(result.toolImagesCompressed ?? 0) + (result.userImagesCompressed ?? 0)} 张 · 占位 ${(result.toolImagesOmitted ?? 0) + (result.userImagesOmitted ?? 0)} 张`;
@@ -193,19 +251,16 @@
         if (!container?.isConnected) return;
         const oldBody = container.querySelector(".sis-body");
         const scrollTop = oldBody?.scrollTop ?? 0;
-        const historyScroll = container.querySelector(".sis-list")?.scrollTop ?? 0;
         const root = node("section", null, "sis-panel");
+        root.dataset.theme = panelTheme === "system" ? "system" : panelTheme;
         root.setAttribute("aria-label", "图片瘦身");
-        const head = node("div", null, "sis-head");
-        const close = button("×", () => closePanel?.(), "sis-icon");
-        close.title = "关闭图片瘦身侧栏";
-        close.setAttribute("aria-label", close.title);
-        head.append(node("strong", "图片瘦身"), close);
 
         const tabs = node("div", null, "sis-tabs");
         for (const [key, label] of [["task", "当前任务"], ["history", "任务历史"]]) {
           const toggle = button(label, () => {
+            if (tab === key) return;
             tab = key;
+            selected = null;
             page = 0;
             draw();
             if (key === "history") void refresh();
@@ -220,13 +275,19 @@
           body.append(error);
         }
         if (tab === "task") {
+          if (target || current) {
+            body.append(node("div", "会话名称：", "sis-session-label"));
+            const title = node("div", truncate(current?.title || target?.title || target?.id || current?.threadId), "sis-title");
+            title.title = title.textContent;
+            body.append(title);
+          }
           if (current) drawJob(body, current);
           else if (pending) {
             const starting = node("div", "正在连接本地后台…", "sis-status sis-working");
             starting.setAttribute("role", "status");
             body.append(starting);
-          } else {
-            body.append(node("div", target ? truncate(target.title || target.id) : "尚未选择本地会话", "sis-clip"));
+          } else if (!target) {
+            body.append(node("div", "尚未选择本地会话", "sis-clip"));
           }
           const actions = node("div", null, "sis-actions");
           if (current?.status === "preview") {
@@ -264,35 +325,49 @@
           body.append(node("div", loadingHistory && !historyLoaded ? "正在读取任务历史…" : "暂无任务记录", "sis-caption"));
         } else {
           const list = node("div", null, "sis-list");
-          if (!selected || !history.some(({ id }) => id === selected)) selected = history[0].id;
-          for (const job of history) {
-            const entry = button("", () => { selected = job.id; page = 0; draw(); }, "sis-job");
-            entry.setAttribute("aria-pressed", String(job.id === selected));
-            entry.append(
-              node("span", truncate(job.title || job.threadId), "sis-clip"),
-              node("span", `${labels[job.status]} · ${time(job.startedAt)}`, "sis-clip sis-muted"),
-            );
-            list.append(entry);
-          }
-          body.append(list);
-          const job = history.find(({ id }) => id === selected);
-          const actions = node("div", null, "sis-actions");
           const removable = (entry) => !["running", "waiting", "queued", "committing"].includes(entry.status);
-          const remove = button("删除选中记录", () => void deleteHistory(job.id));
-          remove.disabled = isBusy() || loadingHistory || !removable(job);
+          const actions = node("div", null, "sis-row-head");
           const clear = button("一键清空历史", () => void deleteHistory());
           clear.disabled = isBusy() || loadingHistory || !history.some(removable);
           clear.title = "清除已结束的任务记录，保留排队中的任务";
-          actions.append(remove, clear);
+          actions.append(node("span", `共 ${history.length} 条记录`, "sis-muted"), clear);
           body.append(actions);
-          drawJob(body, job);
-          drawImages(body, job.result?.images);
+          for (const job of history) {
+            const item = node("div", null, "sis-item");
+            const expanded = job.id === selected;
+            const row = node("div", null, "sis-entry");
+            const remove = node("button", null, "sis-delete");
+            remove.type = "button";
+            remove.title = "删除此任务记录";
+            remove.setAttribute("aria-label", `删除任务记录：${truncate(job.title || job.threadId)}`);
+            remove.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2m3 0-.9 14H5.9L5 6"/><path d="M10 11v5m4-5v5"/></svg>';
+            remove.disabled = isBusy() || loadingHistory || !removable(job);
+            remove.onclick = () => void deleteHistory(job.id);
+            const entry = button("", () => {
+              selected = expanded ? null : job.id;
+              page = 0;
+              draw();
+              container.querySelectorAll(".sis-job")[history.indexOf(job)]?.focus();
+            }, "sis-job");
+            entry.setAttribute("aria-expanded", String(expanded));
+            entry.title = truncate(job.title || job.threadId);
+            entry.append(node("span", entry.title, "sis-clip"), stateLine(job));
+            row.append(remove, entry);
+            item.append(row);
+            if (expanded) {
+              const detail = node("div", null, "sis-detail");
+              drawJob(detail, job, true);
+              drawImages(detail, job.result?.images);
+              item.append(detail);
+            }
+            list.append(item);
+          }
+          body.append(list);
         }
-        root.append(head, tabs, body);
+        root.append(tabs, body);
         container.replaceChildren(root);
-        body.scrollTop = scrollTop;
-        const historyList = body.querySelector(".sis-list");
-        if (historyList) historyList.scrollTop = historyScroll;
+        body.dataset.tab = tab;
+        if (oldBody?.dataset.tab === tab) body.scrollTop = scrollTop;
       }
 
       function receive(job) {
@@ -361,7 +436,6 @@
           if (version === refreshVersion) {
             history = snapshot.history;
             if (snapshot.active) receive(snapshot.active);
-            else if (!current && !pending) current = history[0] ?? null;
             else if (current?.status === "running") {
               const finished = [snapshot.latest, ...history].find((job) => job?.id === current.id);
               if (finished) receive(finished);
@@ -448,7 +522,7 @@
           refreshVersion += 1;
           history = result.history;
           if (result.deletedIds.includes(current?.id)) current = null;
-          selected = history.some((job) => job.id === selected) ? selected : history[0]?.id;
+          if (!history.some((job) => job.id === selected)) selected = null;
           page = 0;
           ctx.toast(result.deletedIds.length ? `已删除 ${result.deletedIds.length} 条任务记录` : "没有可删除的任务记录", { type: "info" });
         } catch (error) {
@@ -483,19 +557,56 @@
         title: "图片瘦身",
         icon: lightning,
         width: 390,
-        render({ container: nextContainer, close }) {
+        render({ container: nextContainer }) {
           container = nextContainer;
-          closePanel = close || (() => panel.close());
+          installThemeButton();
           draw();
           void refresh();
         },
       });
 
-      ctx.registerComposerAction({
-        label: "图片瘦身",
-        icon: lightning,
-        onActivate({ close } = {}) {
-          close?.();
+      function installThemeButton() {
+        if (themeButton?.isConnected) return;
+        let scope = container;
+        for (let depth = 0; depth < 5 && scope; depth++, scope = scope.parentElement) {
+          const title = [...scope.querySelectorAll("h1,h2,[role=heading],div,span")]
+            .find((element) => element !== container && !container.contains(element) &&
+              element.textContent.trim() === "图片瘦身" && element.getClientRects().length);
+          if (!title) continue;
+          themeButton = node("button", null, "sis-theme-toggle");
+          themeButton.type = "button";
+          const updateThemeButton = () => {
+            const dark = panelTheme === "dark" ||
+              (panelTheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+            themeHeader = themeButton.parentElement;
+            themeHeader.classList.add("sis-native-header");
+            if (panelTheme === "system") themeHeader.removeAttribute("data-sis-theme");
+            else themeHeader.dataset.sisTheme = panelTheme;
+            themeButton.title = dark ? "切换到浅色主题" : "切换到深色主题";
+            themeButton.setAttribute("aria-label", themeButton.title);
+            themeButton.innerHTML = dark
+              ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>'
+              : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>';
+          };
+          themeButton.onclick = () => {
+            panelTheme = panelTheme === "dark" ? "light" : "dark";
+            try { localStorage.setItem("sis-theme", panelTheme); } catch {}
+            if (container?.isConnected) draw();
+            updateThemeButton();
+          };
+          title.after(themeButton);
+          updateThemeButton();
+          return;
+        }
+      }
+
+      ctx.effect(() => {
+        const launch = node("button", null, "sis-launch");
+        launch.type = "button";
+        launch.title = "图片瘦身";
+        launch.setAttribute("aria-label", launch.title);
+        launch.innerHTML = lightning;
+        launch.onclick = () => {
           panel.open();
           tab = "task";
           if (isBusy()) { draw(); return; }
@@ -504,12 +615,75 @@
             draw();
           } else if (selection) void scan(selection);
           else showMissingTarget();
-        },
+        };
+        // Keep the button static so the Token extension's fixed-button scan won't chase it.
+        const host = node("div", null, "sis-titlebar");
+        host.append(launch);
+        const size = 30, gap = 8;
+        let frame = 0;
+        const observed = new Set();
+        const schedule = () => {
+          if (!frame) frame = requestAnimationFrame(place);
+        };
+        const observer = new ResizeObserver(schedule);
+        function place() {
+          frame = 0;
+          const menu = document.querySelector('[role="menubar"]');
+          const bar = menu?.parentElement;
+          const token = document.getElementById("codex-daily-token-usage");
+          const targets = new Set([menu, bar, token].filter(Boolean));
+          for (const item of observed) {
+            if (!targets.has(item)) { observer.unobserve(item); observed.delete(item); }
+          }
+          for (const item of targets) {
+            if (!observed.has(item)) { observer.observe(item); observed.add(item); }
+          }
+          const bounds = bar?.getBoundingClientRect();
+          const usage = token?.getBoundingClientRect();
+          const hasBar = bounds && bounds.top <= 4 && bounds.height >= size && bounds.height <= 64;
+          const hasToken = usage?.width && usage.height && usage.top >= 0 && usage.top < 10 &&
+            getComputedStyle(token).visibility !== "hidden";
+          if (!hasBar && !hasToken) return host.remove();
+          const row = hasBar ? bounds : usage;
+          const top = Math.max(0, Math.round(row.top + (row.height - size) / 2));
+          const min = (hasBar ? menu.getBoundingClientRect().right : 0) + gap;
+          const reserved = hasBar ? parseFloat(getComputedStyle(bar).paddingRight) : 0;
+          const right = innerWidth - Math.max(132, reserved);
+          let left = Math.floor(Math.min(right, hasToken ? usage.left - gap : right) - size);
+          // Check only the proposed title-bar area, including overlays outside the native bar.
+          while (left >= min) {
+            let next = left;
+            for (const y of [top + 2, top + size / 2, top + size - 2]) {
+              for (let x = left - 4; x <= left + size + 4; x += 3) {
+                for (const el of document.elementsFromPoint(x, y)) {
+                  if (el === bar || el.contains(bar) || host.contains(el)) continue;
+                  const rect = el.getBoundingClientRect();
+                  if (rect.height > 64 || rect.width >= innerWidth * 0.9) continue;
+                  next = Math.min(next, Math.floor(rect.left - size - gap));
+                }
+                if (next < left) break;
+              }
+            }
+            if (next === left) break;
+            left = next;
+          }
+          if (left < min) return host.remove();
+          if (host.style.left !== `${left}px`) host.style.left = `${left}px`;
+          if (host.style.top !== `${top}px`) host.style.top = `${top}px`;
+          if (!host.isConnected) document.body.append(host);
+        }
+        ctx.onScan(schedule);
+        ctx.listen(window, "resize", schedule);
+        schedule();
+        return () => {
+          cancelAnimationFrame(frame);
+          observer.disconnect();
+          host.remove();
+        };
       });
 
       ctx.registerRowAction({
         label: "图片瘦身",
-        icon: lightning,
         async onActivate({ session_id, title, resolve, close } = {}) {
           close?.();
           panel.open();
